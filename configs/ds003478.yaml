@@ -20,9 +20,9 @@ preprocessing:
   h_freq: 45.0
   notch_freq: 60.0                # Verified: PowerLineFrequency = 60 Hz (US)
   reference: "average"
-  # HEOG/VEOG are ocular channels mislabeled as 'eeg' in .set;
+  # HEOG/VEOG/EKG are non-EEG channels mislabeled as 'eeg' in .set (71 subjects include EKG);
   # CB1/CB2 have n/a 3D coordinates in *_electrodes.tsv.
-  drop_channels: ["HEOG", "VEOG", "CB1", "CB2"]
+  drop_channels: ["HEOG", "VEOG", "CB1", "CB2", "EKG", "ECG"]
   # Map uppercase Neuroscan names to canonical 10-05 casing
   channel_rename:
     FP1: "Fp1"

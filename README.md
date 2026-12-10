@@ -24,9 +24,10 @@ feature extraction, and subject-wise evaluation pipeline run on private clinical
     for 2 runs, balanced 50/50 Eyes Open / Eyes Closed). Epochs from all runs of a subject are
     aggregated at the subject level strictly inside each subject-wise split.
 - **Shared Channel Hygiene & Window Alignment ([src/eeg_bench/preprocessing.py](src/eeg_bench/preprocessing.py)):**
-  - Drops `HEOG` and `VEOG` (stored with type `eeg` in the raw `.set` files, which would otherwise
-    contaminate scalp channels through Common Average Reference) and `CB1`/`CB2` (missing `n/a`
-    coordinates in `*_electrodes.tsv`), leaving **62 clean EEG channels**.
+  - Drops `HEOG`, `VEOG`, and `EKG` (present in 71/121 subjects, all stored with type `eeg` in the
+    raw `.set` files, which would otherwise contaminate scalp channels through Common Average
+    Reference) and `CB1`/`CB2` (missing `n/a` coordinates in `*_electrodes.tsv`), leaving **62 clean
+    EEG channels** identically across all 121 subjects.
   - Normalizes uppercase 10-05 channel names (`FP1 -> Fp1`, etc.), enforces a deterministic sorted
     channel order across subjects, and replaces the dataset's buggy ARS `coordsystem.json` with
     the canonical MNE `colin27_1005` montage.

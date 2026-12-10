@@ -155,10 +155,11 @@ def extract_dataset_streaming(
         f"\nExtraction finished in {elapsed_total / 60:.2f} min | "
         f"processed={processed_count}, cached={skipped_count}, failed={len(failed)}"
     )
+    failed_path = out_path / "failed_subjects.json"
     if failed:
-        (out_path / "failed_subjects.json").write_text(
-            json.dumps(failed, indent=2), encoding="utf-8"
-        )
+        failed_path.write_text(json.dumps(failed, indent=2), encoding="utf-8")
+    elif failed_path.exists():
+        failed_path.unlink()
 
     return consolidate_feature_bank(subjects, subj_dir, out_path / "feature_bank.npz")
 
