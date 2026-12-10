@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data & artifacts (never commit raw EEG or large embeddings)
+data/
+outputs/
+*.set
+*.fdt
+*.edf
+*.bdf
+*.fif
+*.npy
+*.npz
+*.parquet
+*.pt
+*.pth
+*.ckpt
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/

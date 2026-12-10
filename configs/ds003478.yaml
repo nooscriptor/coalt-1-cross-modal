@@ -1,0 +1,67 @@
+# Experiment configuration for OpenNeuro ds003478
+# Updated with verified metadata from scripts/01_inspect_ds003478.py
+
+dataset:
+  name: "ds003478"
+  s3_bucket: "openneuro.org"
+  s3_prefix: "ds003478"
+  target_column: "BDI"
+  positive_threshold: 13.0        # Verified: 46 subjects with BDI >= 13
+  negative_max_threshold: 7.0     # Verified: 75 subjects with BDI <= 7 (0 in 8..12)
+  exclude_subjects: ["sub-038"]   # Explicitly marked INVALID PARTICIPANT (BDI=NaN)
+  # Use all available resting-state runs per subject (120 with run-01+run-02, 1 with run-01 only)
+  # Keeping all 121 valid subjects avoids complete-case selection bias; aggregation is subject-level.
+  run_selection: "all"
+
+preprocessing:
+  native_sfreq: 500.0             # Verified from *_eeg.json
+  target_sfreq: 200.0             # Aligned with universal-brain native EEG sfreq
+  l_freq: 0.5
+  h_freq: 45.0
+  notch_freq: 60.0                # Verified: PowerLineFrequency = 60 Hz (US)
+  reference: "average"
+  # HEOG/VEOG are ocular channels mislabeled as 'eeg' in .set;
+  # CB1/CB2 have n/a 3D coordinates in *_electrodes.tsv.
+  drop_channels: ["HEOG", "VEOG", "CB1", "CB2"]
+  # Map uppercase Neuroscan names to canonical 10-05 casing
+  channel_rename:
+    FP1: "Fp1"
+    FPZ: "Fpz"
+    FP2: "Fp2"
+    FZ: "Fz"
+    FCZ: "FCz"
+    CZ: "Cz"
+    CPZ: "CPz"
+    PZ: "Pz"
+    POZ: "POz"
+    OZ: "Oz"
+  # Replace buggy ARS coordsystem with canonical MNE 10-05 montage (62 ch incl. M1/M2)
+  montage: "standard_1005"
+  # 8.0 s non-overlapping windows: matches universal-brain native window length
+  epoch_duration_s: 8.0
+  epoch_overlap_s: 0.0
+
+features_classic:
+  # Welch PSD relative log-bandpower across standard clinical bands (on 8 s epochs @ 200 Hz)
+  bands:
+    delta: [1.0, 4.0]
+    theta: [4.0, 8.0]
+    alpha: [8.0, 13.0]
+    beta: [13.0, 30.0]
+    gamma: [30.0, 45.0]
+  welch_n_fft: 400                # 2.0 s Welch window at 200 Hz -> 0.5 Hz resolution
+
+features_ub:
+  model_size: "base"              # 85M params (also xtiny=1.6M, tiny=5.3M, small=21M)
+  device_modality: "eeg"
+  batch_size: 8                   # Conservative default for Kaggle T4 (16 GB VRAM); verify in Step 3
+
+evaluation:
+  # Subject-wise stratified splits on 121 valid subjects (5-fold -> ~96 train / ~24 test)
+  # At N=15 stratified: ~6 positive / ~9 negative -> inner CV uses 3 folds
+  n_shots: [15, 30, 50, 80]
+  n_splits: 5
+  n_repeats: 10
+  inner_cv_splits: 3
+  random_seed: 42
+  logreg_c_grid: [0.0001, 0.001, 0.01, 0.1, 1.0, 10.0, 100.0]
