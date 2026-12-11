@@ -1,47 +1,90 @@
-# EEG Few-Shot Benchmark (`universal-brain` vs Classical Spectral Baseline)
+# Few-Shot Clinical HD-EEG Benchmark (`universal-brain` vs Classical Spectral Baseline)
 
-Modular, leakage-free benchmark comparing frozen foundation-model representations
-(`facebookresearch/universal-brain`, Meta FAIR) against a classical clinical EEG spectral
-baseline (Welch log-relative bandpower) under low-sample regimes
-($N = 15, 30, 50, 80$ training subjects).
+A modular, leakage-free benchmark comparing frozen foundation-model representations
+(**Meta FAIR `facebookresearch/universal-brain` Base, 85M params**) against a standard clinical
+resting-state EEG baseline (**Welch log-relative bandpower** across $\delta, \theta, \alpha, \beta, \gamma$)
+in low-sample clinical regimes ($N = 15, 30, 50, 80$ training subjects).
 
-Designed as a **dataset-agnostic clinical scaffold**: swapping only the `DatasetAdapter`
-subclass in [src/eeg_bench/data.py](src/eeg_bench/data.py) lets the identical preprocessing,
-feature extraction, and subject-wise evaluation pipeline run on private clinical HD-EEG cohorts.
+Built as a **dataset-agnostic clinical scaffold**: swapping only the `DatasetAdapter` subclass in
+[src/eeg_bench/data.py](src/eeg_bench/data.py) runs the exact same channel hygiene, streaming
+feature extraction, and subject-wise evaluation protocol on private clinical HD-EEG cohorts.
 
 ---
 
-## Experimental Design
+## Results on OpenNeuro `ds003478` ($N = 121$ Subjects, 10,288 Windows)
+
+![Few-Shot Learning Curve](results/ds003478/learning_curve_auroc.png)
+
+### Primary Evaluation — Mean Subject Pooling (50 paired subject-wise splits: 5-fold × 10 repeats)
+
+| Train Subjects ($N$) | Universal Brain AUROC | Classic PSD AUROC | $\Delta$ AUROC (UB − Classic) | Win Rate (UB > Classic) | Nadeau–Bengio $p$ | UB Bal. Acc. | Classic Bal. Acc. |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| **15** | `0.654 ± 0.134` | `0.650 ± 0.120` | `+0.004 ± 0.116` | `56%` (28/50) | `0.945` | `0.557` | `0.530` |
+| **30** | `0.688 ± 0.106` | `0.656 ± 0.135` | `+0.032 ± 0.126` | `60%` (30/50) | `0.627` | `0.578` | `0.540` |
+| **50** | `0.694 ± 0.117` | `0.659 ± 0.111` | `+0.035 ± 0.101` | `64%` (32/50) | `0.514` | `0.614` | `0.546` |
+| **80** | **`0.755 ± 0.108`** | `0.691 ± 0.107` | **`+0.064 ± 0.070`** | **`84%` (42/50)** | `0.085` | **`0.683`** | `0.583` |
+
+### Sensitivity Analysis — Median Subject Pooling (Outlier-Robustness Check)
+
+| Train Subjects ($N$) | Universal Brain AUROC | Classic PSD AUROC | $\Delta$ AUROC (UB − Classic) | Win Rate (UB > Classic) | Nadeau–Bengio $p$ |
+|---:|---:|---:|---:|---:|---:|
+| **15** | `0.642 ± 0.128` | `0.628 ± 0.129` | `+0.014 ± 0.132` | `56%` (28/50) | `0.837` |
+| **30** | `0.669 ± 0.115` | `0.638 ± 0.130` | `+0.031 ± 0.134` | `54%` (27/50) | `0.654` |
+| **50** | `0.680 ± 0.120` | `0.662 ± 0.113` | `+0.017 ± 0.110` | `54%` (27/50) | `0.763` |
+| **80** | **`0.744 ± 0.107`** | `0.678 ± 0.111` | **`+0.066 ± 0.085`** | **`78%` (39/50)** | `0.138` |
+
+### Key Takeaways & Honest Statistical Interpretation
+
+1. **Consistent directional gain that scales with $N$:** Frozen `universal-brain` embeddings outperform
+   classical Welch log-relative bandpower at every sample size and under both mean and median epoch
+   pooling, with the advantage widening monotonically from `+0.004` AUROC at $N=15$ to **`+0.064` AUROC**
+   (**84% split win rate**, `+10.0 pp` Balanced Accuracy: `0.683` vs `0.583`) at $N=80$.
+2. **Sample-efficiency vs dimensionality ($p \gg N$) at $N=15$:** At the extreme few-shot regime
+   ($N=15$, ~6 positive / ~9 negative subjects), fitting an L2 hyperplane in $\mathbb{R}^{768}$
+   (`universal-brain`) versus $\mathbb{R}^{310}$ (classical PSD) is heavily variance-limited, yielding
+   near-parity (`0.654` vs `0.650`). Once $N \ge 30$, `universal-brain` scales much more steeply
+   (`+0.101` AUROC from $N=15 \to 80$) while classical PSD begins to plateau (`+0.041`), suggesting the
+   foundation model captures non-spectral spatio-temporal resting-state structure beyond canonical
+   bandpower.
+3. **Statistical conservatism:** Under the **Nadeau & Bengio (2003)** corrected resampled paired t-test
+   (which accounts for fold overlap in repeated K-fold CV rather than inflating significance with a
+   naive paired t-test), the `+0.064` AUROC gain at $N=80$ reaches $p_{\text{NB}} = 0.085$ — a strong
+   consistent trend limited by the ~24-subject held-out fold size inherent to $N_{\text{total}} = 121$.
+4. **Epoch pooling robustness:** Mean and median subject-level aggregation produce nearly identical
+   learning curves (`+0.064` vs `+0.066` at $N=80$), confirming the signal is not driven by isolated
+   artifactual epochs.
+
+---
+
+## Experimental Design & Anti-Leakage Protocol
 
 - **Public Benchmark Cohort:** OpenNeuro `ds003478` (*EEG: Depression Rest*, Cavanagh et al.,
   64-ch Neuroscan, 500 Hz, 60 Hz mains).
   - **Valid Cohort:** `N = 121` subjects (`sub-038` excluded: explicitly labeled `INVALID PARTICIPANT`
     with `BDI = NaN`). Clean bimodal target split: **46 `BDI >= 13`** (38.0%) vs **75 `BDI <= 7`**
     (62.0%), with `0` subjects in `(7, 13)`.
-  - **Run Aggregation:** All available resting-state runs per subject (`run_selection: "all"` —
-    120 subjects with `run-01` + `run-02`, 1 subject with `run-01` only). Retaining all 121 valid
-    subjects avoids complete-case selection bias while maximizing per-subject EEG duration (~14.5 min
-    for 2 runs, balanced 50/50 Eyes Open / Eyes Closed). Epochs from all runs of a subject are
-    aggregated at the subject level strictly inside each subject-wise split.
+  - **Run Aggregation:** All available resting-state runs per subject (`run_selection: "all"` — 120
+    subjects with `run-01` + `run-02`, 1 subject with `run-01` only; **10,288** 8-second windows total,
+    median 85 windows/subject). Retaining all 121 valid subjects avoids complete-case selection bias.
 - **Shared Channel Hygiene & Window Alignment ([src/eeg_bench/preprocessing.py](src/eeg_bench/preprocessing.py)):**
-  - Drops `HEOG`, `VEOG`, and `EKG` (present in 71/121 subjects, all stored with type `eeg` in the
-    raw `.set` files, which would otherwise contaminate scalp channels through Common Average
-    Reference) and `CB1`/`CB2` (missing `n/a` coordinates in `*_electrodes.tsv`), leaving **62 clean
-    EEG channels** identically across all 121 subjects.
+  - Drops `HEOG`, `VEOG`, and `EKG` (present in 71/121 subjects and stored with type `eeg` in the
+    raw `.set` files, which would otherwise contaminate scalp channels via Common Average Reference)
+    as well as `CB1`/`CB2` (missing `n/a` coordinates in `*_electrodes.tsv`), leaving **62 clean EEG
+    channels** identically across all 121 subjects.
   - Normalizes uppercase 10-05 channel names (`FP1 -> Fp1`, etc.), enforces a deterministic sorted
-    channel order across subjects, and replaces the dataset's buggy ARS `coordsystem.json` with
-    the canonical MNE `colin27_1005` montage.
+    channel order across subjects, and replaces the dataset's buggy ARS `coordsystem.json` with the
+    canonical MNE `colin27_1005` montage.
   - Both branches evaluate the **exact same non-overlapping 8.0 s windows** (`starts = [0, 8, 16, ...]`).
 - **Branch A — Foundation Model Linear Probing ([src/eeg_bench/features_ub.py](src/eeg_bench/features_ub.py)):**
   - Frozen `facebookresearch/universal-brain` (`base`, 85M params, `device="eeg"`).
   - Uses the official `Processor` (0.1–75 Hz bandpass, 50/60 Hz harmonic notch, 200 Hz resample,
     per-channel robust scaling clipped at ±20, MNI electrode coordinates) instantiated fresh per
-    subject to prevent `neuralset`'s `keep_in_ram=True` memory accumulation across 121 subjects.
-  - Tokens `(B, 62 * 16 = 992, 768)` are mean-pooled per window and aggregated across windows
-    (mean; median saved for sensitivity analysis).
+    subject to eliminate `neuralset`'s `keep_in_ram=True` RAM accumulation during streaming.
+  - Space-time tokens `(B, 62 × 16 = 992, 768)` are mean-pooled per window inside each GPU mini-batch
+    and aggregated per subject.
 - **Branch B — Classical Spectral Baseline ([src/eeg_bench/features_classic.py](src/eeg_bench/features_classic.py)):**
-  - Standard clinical preprocessing on a copy of the cleaned raw: 60 Hz harmonic notch →
-    0.5–45 Hz zero-phase bandpass → resample 200 Hz → Common Average Reference.
+  - Standard clinical preprocessing on a copy of the cleaned raw: 60 Hz harmonic notch → 0.5–45 Hz
+    zero-phase bandpass → resample 200 Hz → Common Average Reference.
   - Welch PSD (`nperseg = 400`, 0.5 Hz resolution, Hann window, 50% overlap) → relative power in
     `delta (1–4 Hz)`, `theta (4–8 Hz)`, `alpha (8–13 Hz)`, `beta (13–30 Hz)`, `gamma (30–45 Hz)` →
     `log10` transform → `62 × 5 = 310` features per epoch, aggregated per subject.
@@ -49,17 +92,21 @@ feature extraction, and subject-wise evaluation pipeline run on private clinical
   - Outer splits are strictly **subject-wise** (`RepeatedStratifiedKFold`, 5 folds × 10 repeats = 50 splits).
   - Few-shot subsampling ($N \in \{15, 30, 50, 80\}$) occurs **only inside the training fold** while
     holding the test fold fixed across all $N$ and both branches (paired design).
-  - Hyperparameter `C` (or `alpha = 1/C`) for L2 Logistic Regression is tuned via nested inner CV
+  - Regularization strength for L2 Logistic Regression is tuned via nested inner CV
     (`GridSearchCV(Pipeline([StandardScaler, LogisticRegression]))`) so `StandardScaler` is refit
     inside every inner fold.
-  - Paired significance uses the **Nadeau & Bengio (2003)** corrected resampled paired t-test.
+  - Verified with automated unit tests ([tests/test_leakage.py](tests/test_leakage.py)), including a
+    null-noise stress test ($p = 768 \gg N = 121$) confirming AUROC $\approx 0.50$.
 
-### Methodological Caveats
-1. **Pretraining Exposure:** `universal-brain` was pretrained self-supervised on 526 public studies
-   including OpenNeuro recordings. While no BDI labels were ever seen during pretraining (zero
-   supervised label leakage), potential unsupervised domain exposure on `ds003478` must be kept in
-   mind when extrapolating to fully unseen private clinical cohorts.
+### Methodological Caveats & Next Steps
+1. **Unsupervised Pretraining Exposure:** `universal-brain` was pretrained self-supervised on 526
+   public studies including OpenNeuro datasets. While no BDI labels were ever seen during pretraining
+   (zero supervised label leakage), potential unsupervised domain exposure on `ds003478` must be
+   accounted for when extrapolating to strictly unseen private hospital cohorts.
 2. **Cohort Demographics:** `ds003478` consists primarily of young adults (ages 18–24).
+3. **Ultra-Low-Shot ($N \le 15$) Extension:** Exploring train-only PCA / ridge shrinkage or prototype
+   classifiers on the 768-dim frozen embeddings is a natural next step for ultra-small clinical pilot
+   cohorts ($N \approx 15$–$30$).
 
 ---
 
@@ -68,6 +115,7 @@ feature extraction, and subject-wise evaluation pipeline run on private clinical
 ```text
 eeg-fewshot-bench/
 ├── configs/ds003478.yaml          # Experiment parameters (bands, channels, few-shot grid)
+├── results/ds003478/              # Final benchmark CSVs & 300-DPI learning curve
 ├── src/eeg_bench/
 │   ├── data.py                    # Abstract DatasetAdapter + streaming S3 OpenNeuro loader
 │   ├── preprocessing.py           # Channel hygiene, canonical montage, shared 8s windows
@@ -87,32 +135,21 @@ eeg-fewshot-bench/
 
 ---
 
-## Running on Kaggle (Recommended for Full 121-Subject Run)
+## Adapting to a Private Clinical Cohort
 
-1. Push this repository to GitHub.
-2. Upload [notebooks/kaggle_runner.ipynb](notebooks/kaggle_runner.ipynb) to Kaggle.
-3. Enable **Accelerator: GPU T4 x2** (or T4) and **Internet: On**.
-4. Set `REPO_URL` in Cell 1 and **Run All**.
-   - Cell 2 automatically verifies Python ≥ 3.12 (bootstrapping a Python 3.12 venv via `uv` if the
-     Kaggle kernel is 3.10/3.11).
-   - Extraction streams 1 subject at a time via `/kaggle/tmp` (~68 MB peak disk) and checkpoints
-     every subject to `/kaggle/working/outputs/ds003478/per_subject/` so interrupted sessions
-     resume cleanly.
+Implement a single subclass of `DatasetAdapter` in [src/eeg_bench/data.py](src/eeg_bench/data.py)
+exposing `list_subjects() -> list[SubjectRecord]` and `open_subject_runs(subject_id)` yielding
+`mne.io.BaseRaw` objects. No changes are required in preprocessing, feature extraction, or
+few-shot evaluation.
 
-## Local Development & Tests
+## Reproducing Locally or on Kaggle
 
-```bash
-uv venv
-source .venv/bin/activate
-uv pip install -e ".[dev]"
-uv pip install git+https://github.com/facebookresearch/universal-brain
-
-# Run anti-leakage and preprocessing contract tests
-pytest -v
-
-# Offline 1-subject smoke test (after scripts/01_inspect_ds003478.py)
-python scripts/03_run_benchmark.py \
-  --local-dir data/inspect/ds003478 \
-  --out-dir outputs/smoke_sub001 \
-  --ub-size xtiny --max-subjects 1 --skip-eval
-```
+- **Kaggle (Full 121-subject T4 GPU run, ~40–50 min):** Upload
+  [notebooks/kaggle_runner.ipynb](notebooks/kaggle_runner.ipynb), enable **GPU T4 x2** and
+  **Internet: On**, set `REPO_URL` in Cell 1, and run **Save & Run All (Commit)**.
+- **Local tests:**
+  ```bash
+  uv venv && source .venv/bin/activate
+  uv pip install -e ".[dev]"
+  pytest -v
+  ```

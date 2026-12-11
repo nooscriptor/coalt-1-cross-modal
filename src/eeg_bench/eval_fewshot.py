@@ -264,36 +264,38 @@ def compute_paired_comparison(
 def plot_learning_curve(
     summary_df: pd.DataFrame,
     out_path: Path | str,
-    title: str = "Few-Shot Clinical HD-EEG Benchmark (OpenNeuro ds003478: BDI >= 13 vs <= 7)",
+    title: str = "Few-Shot Clinical HD-EEG Benchmark (OpenNeuro ds003478, N=121)",
 ) -> Path:
     """Plot publication-ready AUROC vs N subjects learning curve (mean +- 1 SD)."""
     out_file = Path(out_path)
     out_file.parent.mkdir(parents=True, exist_ok=True)
 
-    fig, ax = plt.subplots(figsize=(7.5, 4.8), dpi=200)
+    fig, ax = plt.subplots(figsize=(8.0, 5.0), dpi=200)
     palette = {
-        "universal_brain": ("#1f5aa6", "o", "Universal Brain (Frozen Linear Probe)"),
-        "classic_psd": ("#c94c24", "s", "Classical Welch Log-Relative PSD (5 bands)"),
+        "universal_brain": ("#1f5aa6", "o", "Universal Brain Base (Frozen Linear Probe)", (0, 10)),
+        "classic_psd": ("#c94c24", "s", "Classical Welch Log-Relative PSD (5 bands)", (0, -16)),
     }
 
     for branch, grp in summary_df.groupby("branch"):
         grp = grp.sort_values("n_shot")
-        color, marker, label = palette.get(str(branch), ("#333333", "^", str(branch)))
+        color, marker, label, offset = palette.get(
+            str(branch), ("#333333", "^", str(branch), (0, 8))
+        )
         x = grp["n_shot"].to_numpy()
         y_mean = grp["auroc_mean"].to_numpy()
         y_std = grp["auroc_std"].to_numpy()
 
-        ax.plot(x, y_mean, marker=marker, linewidth=2.2, markersize=7, color=color, label=label)
-        ax.fill_between(x, y_mean - y_std, y_mean + y_std, color=color, alpha=0.16)
+        ax.plot(x, y_mean, marker=marker, linewidth=2.3, markersize=7.5, color=color, label=label)
+        ax.fill_between(x, y_mean - y_std, y_mean + y_std, color=color, alpha=0.15)
 
         for xi, yi in zip(x, y_mean, strict=True):
             ax.annotate(
                 f"{yi:.3f}",
                 (xi, yi),
                 textcoords="offset points",
-                xytext=(0, 8),
+                xytext=offset,
                 ha="center",
-                fontsize=8.5,
+                fontsize=9.0,
                 color=color,
                 fontweight="bold",
             )
@@ -301,13 +303,13 @@ def plot_learning_curve(
     ax.axhline(0.50, color="#777777", linestyle="--", linewidth=1.1, label="Chance (AUROC = 0.50)")
     ax.set_xlabel("Training Subjects (N, stratified few-shot subset)", fontsize=11)
     ax.set_ylabel("Held-Out Subject AUROC (mean ± 1 SD)", fontsize=11)
-    ax.set_title(title, fontsize=11.5, fontweight="bold", pad=10)
+    ax.set_title(title, fontsize=11.5, fontweight="bold", pad=12)
     ax.set_xticks(sorted(summary_df["n_shot"].unique().tolist()))
-    ax.set_ylim(0.35, 1.0)
+    ax.set_ylim(0.40, 0.95)
     ax.grid(True, linestyle=":", alpha=0.5)
     ax.legend(frameon=True, loc="lower right", fontsize=9.5)
 
     fig.tight_layout()
-    fig.savefig(out_file, dpi=300)
+    fig.savefig(out_file, dpi=300, bbox_inches="tight")
     plt.close(fig)
     return out_file
